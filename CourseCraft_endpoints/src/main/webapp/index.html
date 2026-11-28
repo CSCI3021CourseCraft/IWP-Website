@@ -9,20 +9,26 @@
     input { width: 100%; padding: 8px; box-sizing: border-box; }
     button { margin-top: 16px; padding: 8px 16px; }
     .error { color: #b00020; display: none; }
+    .ok { color: #066; display: none; }
   </style>
 </head>
 <body>
   <h2>CourseCraft</h2>
   <p class="error" id="err">Wrong email or password.</p>
+  <p class="ok" id="ok">Account created. Log in below.</p>
   <form action="login" method="post">
     <label>Email <input type="email" name="email" required></label>
     <label>Password <input type="password" name="password" required></label>
     <button type="submit">Log in</button>
   </form>
+  <p>No account? <a href="register.html">Create an account</a></p>
   <p><small>Test accounts: demo@coursecraft.test or example@coursecraft.test, password: demo1234</small></p>
   <script>
     if (location.search.indexOf("error=1") !== -1) {
       document.getElementById("err").style.display = "block";
+    }
+    if (location.search.indexOf("registered=1") !== -1) {
+      document.getElementById("ok").style.display = "block";
     }
   </script>
 </body>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CourseCraft - Register</title>
+</head>
+<body>
+  <h1>Create your CourseCraft account</h1>
+  <p id="msg" style="color:#b00"></p>
+  <form method="post" action="register">
+    <p><label>Email <input type="email" name="email" required maxlength="255"></label></p>
+    <p><label>Password (8-72 characters) <input type="password" name="password" required minlength="8" maxlength="72"></label></p>
+    <p><label>Confirm password <input type="password" name="confirm" required minlength="8" maxlength="72"></label></p>
+    <p><button type="submit">Register</button></p>
+  </form>
+  <p>Already have an account? <a href="index.html">Log in</a></p>
+  <script>
+    var errors = {
+      email: "Enter a valid email address.",
+      password: "Password must be 8 to 72 characters.",
+      confirm: "The two passwords do not match.",
+      exists: "An account with that email already exists."
+    };
+    var e = new URLSearchParams(location.search).get("error");
+    if (e && errors[e]) document.getElementById("msg").textContent = errors[e];
+  </script>
+</body>
+</html>
