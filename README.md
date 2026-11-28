@@ -5,6 +5,7 @@ Team: Anna Zagrai, Abimael Lozano.
 Course: CSCI 3021, Fall 2026.
 
 Repository: github.com/CSCI3021CourseCraft/IWP-Website
+URL: https://coursecraft-nunx.onrender.com/
 
 ## Database
 - **Database and tool:** Supabase (hosted PostgreSQL). We decided to use Supabase because it is hosted and shared by both teammates.
