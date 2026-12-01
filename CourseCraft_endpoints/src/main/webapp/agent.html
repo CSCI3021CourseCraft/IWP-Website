@@ -15,7 +15,7 @@
 </head>
 <body>
   <h2>CourseCraft Study Agent</h2>
-  <p><a href="logout">Log out</a></p>
+  <p><a href="courses.html">Courses</a> | <a href="notes.html">Notes</a> | <a href="logout">Log out</a></p>
 
   <div class="row">
     <label for="course">Course</label>
@@ -54,6 +54,7 @@
       var r = await fetch("api/courses");
       if (r.status === 401) { location.href = "index.html"; return; }
       var d = await r.json();
+      if (!(d.courses || []).length) { sel.parentNode.insertAdjacentHTML("beforeend", ' <b>No courses yet: <a href="courses.html">add one</a>.</b>'); }
       (d.courses || []).forEach(function (c) {
         var o = document.createElement("option");
         o.value = c.id;

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CourseCraft - Notes</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 720px; margin: 30px auto; }
+    input, textarea, select { width: 100%; padding: 6px; box-sizing: border-box; margin-top: 6px; }
+    .note { border: 1px solid #ccc; padding: 8px; margin-top: 10px; }
+    .note pre { white-space: pre-wrap; font-family: inherit; }
+    #msg { color: #b00020; }
+  </style>
+</head>
+<body>
+  <p><a href="agent.html">Agent</a> | <a href="courses.html">Courses</a> | <a href="logout">Log out</a></p>
+  <h2>My notes</h2>
+  <select id="course"></select>
+  <p id="msg"></p>
+  <form id="form">
+    <input id="title" placeholder="Title" maxlength="200" required>
+    <textarea id="body" rows="4" placeholder="Note" maxlength="20000" required></textarea>
+    <button type="submit">Add note</button>
+  </form>
+  <div id="list"></div>
+<script>
+const msg = t => document.getElementById("msg").textContent = t || "";
+async function post(url, data) {
+  const r = await fetch(url, {method: "POST", body: new URLSearchParams(data)});
+  const j = await r.json();
+  if (!j.success) { msg(j.error || "Request failed"); throw new Error(j.error); }
+  return j;
+}
+async function loadCourses() {
+  const j = await (await fetch("api/courses")).json();
+  const sel = document.getElementById("course");
+  (j.courses || []).forEach(c => sel.add(new Option(c.name, c.id)));   // Option sets text, not HTML
+  if (!(j.courses || []).length) msg("No courses yet. Add one on the Courses page.");
+  sel.onchange = loadNotes;
+  loadNotes();
+}
+async function loadNotes() {
+  msg();
+  const id = document.getElementById("course").value;
+  const list = document.getElementById("list");
+  list.textContent = "";
+  if (!id) return;
+  const j = await (await fetch("api/tools/get_course_notes?course_id=" + id)).json();
+  (j.notes || []).forEach(n => {
+    const d = document.createElement("div"); d.className = "note";
+    const h = document.createElement("b"); h.textContent = n.title;      // textContent = output escaping
+    const p = document.createElement("pre"); p.textContent = n.body;
+    const e = document.createElement("button"); e.textContent = "Edit";
+    e.onclick = async () => {
+      const t = prompt("Title", n.title); if (t === null) return;
+      const b = prompt("Note", n.body); if (b === null) return;
+      await post("api/notes", {action: "update", note_id: n.id, title: t, body: b}); loadNotes();
+    };
+    const x = document.createElement("button"); x.textContent = "Delete";
+    x.onclick = async () => {
+      if (!confirm("Delete this note? This cannot be undone.")) return;
+      await post("api/notes", {action: "delete", note_id: n.id, confirm: "true"}); loadNotes();
+    };
+    d.append(h, p, e, x); list.append(d);
+  });
+}
+document.getElementById("form").onsubmit = async ev => {
+  ev.preventDefault();
+  await post("api/notes", {action: "create", course_id: document.getElementById("course").value,
+    title: document.getElementById("title").value, body: document.getElementById("body").value});
+  ev.target.reset(); loadNotes();
+};
+loadCourses();
+</script>
+</body>
+</html>

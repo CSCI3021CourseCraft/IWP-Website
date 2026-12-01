@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CourseCraft - Courses</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 720px; margin: 30px auto; }
+    input, select { width: 100%; padding: 6px; box-sizing: border-box; margin-top: 6px; }
+    #msg { color: #066; }
+  </style>
+</head>
+<body>
+  <p><a href="agent.html">Agent</a> | <a href="notes.html">Notes</a> | <a href="logout">Log out</a></p>
+  <h2>My courses</h2>
+  <ul id="list"></ul>
+  <p id="msg"></p>
+  <h3>Add a course</h3>
+  <form id="add">
+    <input id="name" placeholder="Course name" maxlength="200" required>
+    <input id="cid" placeholder="Canvas course id (digits, optional)" pattern="\d{1,20}">
+    <button type="submit">Add</button>
+  </form>
+  <h3>Import from Canvas</h3>
+  <p><small>Your Canvas token is sent once to import and is never stored.</small></p>
+  <form id="imp">
+    <select id="course"></select>
+    <input id="url" placeholder="https://school.instructure.com" required>
+    <input id="token" type="password" placeholder="Canvas access token" required>
+    <button type="submit">Import</button>
+  </form>
+<script>
+const say = t => document.getElementById("msg").textContent = t;
+async function post(url, data) {
+  const j = await (await fetch(url, {method: "POST", body: new URLSearchParams(data)})).json();
+  if (!j.success) { say(j.error || "Request failed"); throw new Error(j.error); }
+  return j;
+}
+async function load() {
+  const j = await (await fetch("api/courses")).json();
+  const ul = document.getElementById("list"), sel = document.getElementById("course");
+  ul.textContent = ""; sel.length = 0;
+  (j.courses || []).forEach(c => {
+    const li = document.createElement("li"); li.textContent = c.name; ul.append(li);
+    sel.add(new Option(c.name, c.id));
+  });
+}
+document.getElementById("add").onsubmit = async ev => {
+  ev.preventDefault();
+  await post("api/courses", {name: document.getElementById("name").value, canvas_course_id: document.getElementById("cid").value});
+  ev.target.reset(); say("Course added."); load();
+};
+document.getElementById("imp").onsubmit = async ev => {
+  ev.preventDefault();
+  const j = await post("api/canvas/import", {course_id: document.getElementById("course").value,
+    canvas_url: document.getElementById("url").value, token: document.getElementById("token").value});
+  document.getElementById("token").value = ""; say("Imported " + j.imported + " new items.");
+};
+load();
+</script>
+</body>
+</html>

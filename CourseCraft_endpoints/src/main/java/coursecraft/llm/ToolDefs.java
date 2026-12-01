@@ -40,7 +40,15 @@ public final class ToolDefs {
               "properties":{
                 "course_id":{"type":"integer","description":"ID of the course"},
                 "plan_text":{"type":"string","description":"The complete study plan text"}},
-              "required":["course_id","plan_text"]}}}
+              "required":["course_id","plan_text"]}}},
+          {"type":"function","function":{
+            "name":"generate_practice_questions",
+            "description":"Generate practice questions for a course from the student's own notes and weak quiz topics. Read-only: nothing is saved.",
+            "parameters":{"type":"object",
+              "properties":{
+                "course_id":{"type":"integer","description":"ID of the course"},
+                "count":{"type":"integer","description":"How many questions (1-10, default 5)"}},
+              "required":["course_id"]}}}
         ]
         """).getAsJsonArray();
     }

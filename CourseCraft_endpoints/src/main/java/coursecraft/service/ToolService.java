@@ -8,6 +8,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import coursecraft.llm.GroqClient;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -239,10 +241,161 @@ public class ToolService {
         }
     }
 
+    // ---------- tool 5: read + LLM (generate_practice_questions) ----------
+    public static JsonObject generatePracticeQuestions(int userId, int courseId, int count) throws ToolException {
+        count = Math.max(1, Math.min(10, count));
+        StringBuilder ctx = new StringBuilder();
+        for (JsonElement e : getCourseNotes(userId, courseId).getAsJsonArray("notes")) {
+            JsonObject n = e.getAsJsonObject();
+            ctx.append("NOTE ").append(n.get("title").getAsString()).append(": ")
+               .append(n.get("body").getAsString()).append("\n");
+        }
+        for (JsonElement e : getQuizResults(userId, courseId).getAsJsonArray("results")) {
+            JsonObject r = e.getAsJsonObject();
+            if (r.has("weak") && r.get("weak").getAsBoolean()) {
+                ctx.append("WEAK TOPIC: ").append(r.get("topic").getAsString()).append("\n");
+            }
+        }
+        if (ctx.length() == 0) {
+            throw new ToolException(400, "No notes or weak topics to build questions from");
+        }
+        String material = ctx.length() > 6000 ? ctx.substring(0, 6000) : ctx.toString();
+        JsonArray msgs = new JsonArray();
+        msgs.add(msg("system", "You write study questions. Use only the material given. Reply with a numbered list of "
+                + count + " practice questions and no answers."));
+        msgs.add(msg("user", material));
+        try {
+            JsonObject reply = GroqClient.chat(msgs, new JsonArray());
+            JsonObject out = ok();
+            out.addProperty("course_id", courseId);
+            out.addProperty("questions", reply.get("content").getAsString());
+            return out;
+        } catch (IOException e) {
+            throw new ToolException(502, e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ToolException(500, "Interrupted");
+        } catch (RuntimeException e) {
+            throw new ToolException(502, "The LLM returned no questions");
+        }
+    }
+
+    private static JsonObject msg(String role, String content) {
+        JsonObject m = new JsonObject();
+        m.addProperty("role", role);
+        m.addProperty("content", content);
+        return m;
+    }
+
+    // ---------- notes: create / update / delete (REST page only; delete is NOT an agent tool) ----------
+    private static String clean(String s, String field, int max) throws ToolException {
+        if (s == null || s.trim().isEmpty()) {
+            throw new ToolException(400, field + " is required");
+        }
+        if (s.trim().length() > max) {
+            throw new ToolException(400, field + " is too long (max " + max + " characters)");
+        }
+        return s.trim();
+    }
+
+    public static JsonObject createNote(int userId, int courseId, String title, String body) throws ToolException {
+        title = clean(title, "title", 200);
+        body = clean(body, "body", 20000);
+        Connection conn = null;
+        PreparedStatement ps = null;
+        ResultSet keys = null;
+        try {
+            conn = DbUtil.getConnection();
+            requireOwnedCourse(conn, userId, courseId);
+            ps = conn.prepareStatement("INSERT INTO notes (course_id, title, body) VALUES (?, ?, ?)", new String[] {"id"});
+            ps.setInt(1, courseId);
+            ps.setString(2, title);
+            ps.setString(3, body);
+            ps.executeUpdate();
+            keys = ps.getGeneratedKeys();
+            JsonObject out = ok();
+            if (keys.next()) {
+                out.addProperty("note_id", keys.getInt(1));
+            }
+            return out;
+        } catch (SQLException e) {
+            throw dbError(e);
+        } finally {
+            DbUtil.close(keys, ps, conn);
+        }
+    }
+
+    /** Update or delete one note; the join on courses.user_id makes it impossible to touch another student's note. */
+    private static JsonObject changeNote(String sql, int userId, int noteId, String title, String body) throws ToolException {
+        Connection conn = null;
+        PreparedStatement ps = null;
+        try {
+            conn = DbUtil.getConnection();
+            ps = conn.prepareStatement(sql);
+            int i = 1;
+            if (title != null) {
+                ps.setString(i++, title);
+                ps.setString(i++, body);
+            }
+            ps.setInt(i++, noteId);
+            ps.setInt(i, userId);
+            if (ps.executeUpdate() == 0) {
+                throw new ToolException(403, "Note not found or not yours");
+            }
+            return ok();
+        } catch (SQLException e) {
+            throw dbError(e);
+        } finally {
+            DbUtil.close(ps, conn);
+        }
+    }
+
+    public static JsonObject updateNote(int userId, int noteId, String title, String body) throws ToolException {
+        return changeNote("UPDATE notes SET title = ?, body = ? WHERE id = ? "
+                + "AND course_id IN (SELECT id FROM courses WHERE user_id = ?)",
+                userId, noteId, clean(title, "title", 200), clean(body, "body", 20000));
+    }
+
+    public static JsonObject deleteNote(int userId, int noteId) throws ToolException {
+        return changeNote("DELETE FROM notes WHERE id = ? AND course_id IN (SELECT id FROM courses WHERE user_id = ?)",
+                userId, noteId, null, null);
+    }
+
+    // ---------- courses: add ----------
+    public static JsonObject createCourse(int userId, String name, String canvasCourseId) throws ToolException {
+        name = clean(name, "name", 200);
+        if (canvasCourseId != null && !canvasCourseId.trim().isEmpty() && !canvasCourseId.trim().matches("\\d{1,20}")) {
+            throw new ToolException(400, "canvas_course_id must be digits");
+        }
+        Connection conn = null;
+        PreparedStatement ps = null;
+        ResultSet keys = null;
+        try {
+            conn = DbUtil.getConnection();
+            ps = conn.prepareStatement("INSERT INTO courses (user_id, canvas_course_id, name) VALUES (?, ?, ?)",
+                    new String[] {"id"});
+            ps.setInt(1, userId);
+            ps.setString(2, canvasCourseId == null || canvasCourseId.trim().isEmpty() ? null : canvasCourseId.trim());
+            ps.setString(3, name);
+            ps.executeUpdate();
+            keys = ps.getGeneratedKeys();
+            JsonObject out = ok();
+            if (keys.next()) {
+                out.addProperty("course_id", keys.getInt(1));
+            }
+            return out;
+        } catch (SQLException e) {
+            throw dbError(e);
+        } finally {
+            DbUtil.close(keys, ps, conn);
+        }
+    }
+
     // ---------- the agent's dispatcher ----------
     public static boolean isKnownTool(String name) {
         return "get_course_notes".equals(name) || "get_course_materials".equals(name)
-                || "get_quiz_results".equals(name) || "save_study_plan".equals(name);
+                || "get_quiz_results".equals(name) || "save_study_plan".equals(name)
+                || "generate_practice_questions".equals(name);
     }
 
     /** Runs a tool the model asked for. Only whitelisted tools; userId always comes from the session. */
@@ -257,6 +410,9 @@ public class ToolService {
                 return getCourseMaterials(userId, intArg(input, "course_id"), strArg(input, "type", false));
             case "get_quiz_results":
                 return getQuizResults(userId, intArg(input, "course_id"));
+            case "generate_practice_questions":
+                return generatePracticeQuestions(userId, intArg(input, "course_id"),
+                        input.has("count") && !input.get("count").isJsonNull() ? intArg(input, "count") : 5);
             default:
                 return saveStudyPlan(userId, intArg(input, "course_id"), strArg(input, "plan_text", true));
         }

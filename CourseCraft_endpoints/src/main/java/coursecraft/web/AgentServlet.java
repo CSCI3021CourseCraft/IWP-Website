@@ -23,7 +23,7 @@ import java.io.IOException;
  *           session, never from the model), so the agent can do no more than the student can
  * observe : write the call and its result to agent_log and return it to the page
  *
- * AGENT_MAX_STEPS (default 1) is the number of plan-act-observe cycles: 1 for the milestone,
+ * AGENT_MAX_STEPS (default 8) is the number of plan-act-observe cycles: 1 for the milestone,
  * up to 8 lets the model chain tools (e.g. read quiz results, then save a plan).
  */
 @WebServlet("/api/agent")
@@ -185,9 +185,9 @@ public class AgentServlet extends BaseApiServlet {
 
     private static int maxSteps() {
         try {
-            return Math.max(1, Math.min(8, Integer.parseInt(Config.get("agent.max.steps", "1"))));
+            return Math.max(1, Math.min(8, Integer.parseInt(Config.get("agent.max.steps", "8"))));
         } catch (NumberFormatException e) {
-            return 1;
+            return 8;
         }
     }
 

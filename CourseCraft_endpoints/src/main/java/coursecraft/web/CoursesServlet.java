@@ -25,4 +25,19 @@ public class CoursesServlet extends BaseApiServlet {
             send(response, e.getStatus(), error(e.getMessage()));
         }
     }
+
+    /** POST /api/courses with name (+ optional canvas_course_id): adds a course for the logged-in student. */
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Integer userId = requireUser(request, response);
+        if (userId == null) {
+            return;
+        }
+        try {
+            send(response, 200, ToolService.createCourse(userId, request.getParameter("name"),
+                    request.getParameter("canvas_course_id")));
+        } catch (ToolException e) {
+            send(response, e.getStatus(), error(e.getMessage()));
+        }
+    }
 }
